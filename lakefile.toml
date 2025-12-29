@@ -1,0 +1,15 @@
+name = "Brouwer"
+version = "0.1.0"
+defaultTargets = ["brouwer"]
+
+[[lean_lib]]
+name = "Brouwer"
+
+[[lean_exe]]
+name = "brouwer"
+root = "Main"
+
+[[require]]
+name = "mathlib"
+scope = "leanprover-community"
+version = "git#f897ebcf72cd16f89ab4577d0c826cd14afaafc7"
