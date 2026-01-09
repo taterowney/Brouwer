@@ -12,6 +12,7 @@ import Mathlib.MeasureTheory.Measure.Lebesgue.VolumeOfBalls
 import Mathlib.Analysis.InnerProductSpace.Basic
 import Mathlib.Algebra.Algebra.Defs
 import Mathlib.Analysis.Complex.Tietze
+import Mathlib.Analysis.InnerProductSpace.Calculus
 
 variable {N : ℕ}
 
@@ -154,18 +155,15 @@ lemma not_exists_continuous_retraction_sphere (x : EuclideanSpace ℝ (Fin N)) :
               congr
               rw [Pi.smul_def t, Pi.add_def]
               ext z
-              congr
               rw [smul_sub, sub_smul, one_smul, sub_add_comm]
               -- exact ENNReal.ofReal t
               have d : DifferentiableAt ℝ (fun a => r a) y := by
-                have := (h_c1.differentiableOn (by norm_num)).mono (ball_subset_closedBall)
-                refine this.differentiableAt ?_
+                refine ((h_c1.differentiableOn (by norm_num)).mono (ball_subset_closedBall)).differentiableAt ?_
                 exact IsOpen.mem_nhds (isOpen_ball (x := x) (ε := 1)) hy
               fun_prop
               fun_prop
               have d : DifferentiableAt ℝ (fun a => r a) y := by
-                have := (h_c1.differentiableOn (by norm_num)).mono (ball_subset_closedBall)
-                refine this.differentiableAt ?_
+                refine ((h_c1.differentiableOn (by norm_num)).mono (ball_subset_closedBall)).differentiableAt ?_
                 exact IsOpen.mem_nhds (isOpen_ball (x := x) (ε := 1)) hy
               fun_prop
             exact MeasureTheory.setIntegral_congr_fun measurableSet_ball this
@@ -310,13 +308,10 @@ lemma projectionIdentityInSet {K : Set (EuclideanSpace ℝ (Fin N))}
     -- Substitute h_eq into the definition of compactProjection to conclude that compactProjection x = x.
     convert h_eq.symm using 1
 
-#check RCLike.instTietzeExtensionTVS
-#check TietzeExtension
 
 /- TODO: could we use this for projection and stuff? -/
 #check Topology.IsClosedEmbedding
 
-#check Set.instTietzeExtensionUnitClosedBall
 
 theorem brouwer {K : Set (EuclideanSpace ℝ (Fin N))} {f : C(↑K, ↑K)}
   (hK_compact : IsCompact K)
@@ -324,8 +319,77 @@ theorem brouwer {K : Set (EuclideanSpace ℝ (Fin N))} {f : C(↑K, ↑K)}
   (hK_nonempty : K.Nonempty) :
   ∃ x : K, IsFixedPt f x:= by
 
-    have ok_on_unit_ball {f : C((↑(closedBall 0 1) : Set (EuclideanSpace ℝ (Fin N))), (↑(closedBall 0 1): Set (EuclideanSpace ℝ (Fin N))))} : ∃ x : closedBall 0 1, IsFixedPt f x := by
+    have ok_on_unit_ball (f : C((↑(closedBall 0 1) : Set (EuclideanSpace ℝ (Fin N))), (↑(closedBall 0 1): Set (EuclideanSpace ℝ (Fin N))))) : ∃ x : closedBall 0 1, IsFixedPt f x := by
       rcases ContinuousMap.exists_restrict_eq (Metric.isClosed_closedBall) f with ⟨⟨f2, hf2⟩, hf_restrict⟩
+      have mollified : ∃ (g : ℕ → (EuclideanSpace ℝ (Fin N) → EuclideanSpace ℝ (Fin N))),
+        (∀ n, ContDiffOn ℝ 1 (g n) (closedBall 0 1 : Set (EuclideanSpace ℝ (Fin N)))) ∧
+        (∀ n, (iSup fun y => ‖f2 y - g n y‖) < 1/n) := by
+        sorry
+      rcases mollified with ⟨g, hg_contdiff, hg_approx⟩
+
+      have constrained : ∀ n, ∀ x, ‖g n x‖ ≤ 1 + 1/n := by
+        intro n x
+        have in_ball : ‖(f2 x).val‖ ≤ 1 := by sorry
+        have approx := hg_approx n
+        have close : ‖g n x‖ ≤ ‖(f2 x).val‖ + ‖f2 x - g n x‖ := by
+          rw [← norm_sub_rev (g n x) (f2 x)]
+          exact norm_le_norm_add_norm_sub' (g n x) ↑(f2 x)
+        have : 0 ≤ ‖(f2 x).val‖ := by sorry
+        have : 0 ≤  ‖(f2 x) - g n x‖ := by sorry
+        sorry
+
+      let h := fun n => fun x => (1 / (1 + 1 / n)) • (g n x)
+      have h_contdiff : ∀ n, ContDiffOn ℝ 1 (h n) (closedBall 0 1 : Set (EuclideanSpace ℝ (Fin N))) := by
+        fun_prop
+      have h_range : ∀ n, range (h n) ⊆ (closedBall 0 1 : Set (EuclideanSpace ℝ (Fin N))) := by sorry
+
+      have m_constrained_fixed_pts : ∀ n, ∃ x : EuclideanSpace ℝ (Fin N), IsFixedPt (h n) x := by
+        by_contra! h_neg
+        rcases h_neg with ⟨n, h_no_fixed⟩
+        let ray_to_boundary : Rn → ℝ := fun x => ( ((inner (𝕜 := ℝ) x (h n x)) - ‖x‖ ^ 2) + √((inner (𝕜 := ℝ) x (h n x) - ‖x‖^2)^2 + ‖x-(h n x)‖^2 * (1-‖x‖^2)) ) / (‖h n x - x‖ ^ 2)
+
+        have : ∀ x, (‖h n x - x‖ ^ 2) ≠ 0 := by
+          by_contra! hyp
+          rcases hyp with ⟨x, hx⟩
+          rw [sq_eq_zero_iff, norm_sub_eq_zero_iff, ← IsFixedPt] at hx
+          exact h_no_fixed x hx
+
+        let j := fun x => x + ray_to_boundary x • (x - h n x) -- Function that projects unit ball onto its boundary along the line between x and (h n x). Always well-defined since there are no fixed points.
+        have ray_fixes (x : Rn) (hx : ‖x‖ = 1) : ray_to_boundary x = 0 := by
+          unfold ray_to_boundary
+          have : (inner (𝕜 := ℝ) x (h n x)) -1 < 0 := by
+            have : (inner (𝕜 := ℝ) x (h n x)) -1 ≤ 0 := by sorry
+            sorry
+          simp only [hx, one_pow, sub_self, mul_zero, add_zero, div_eq_zero_iff, ne_eq,
+            OfNat.ofNat_ne_zero, not_false_eq_true, pow_eq_zero_iff, norm_eq_zero, Real.sqrt_sq_eq_abs,
+            abs_of_neg this, neg_sub, sub_add_sub_cancel, sub_self, true_or]
+
+        have : ∀ x ∈ closedBall 0 1, ‖j x‖ = 1 := by
+          intro x hx
+          sorry
+        have j_range : range j ⊆ frontier (closedBall 0 1 : Set Rn) := by
+          sorry
+
+
+        have j_contdiff : ContDiffOn ℝ 1 j (closedBall 0 1 : Set Rn) := by
+          have : ContDiffOn ℝ 1 (fun x => inner ℝ x (h n x)) (closedBall 0 1) := by exact ContDiffOn.inner _ (by fun_prop) (by fun_prop)
+          have : ContDiffOn ℝ 1 (fun x => ‖x‖) (closedBall 0 1 : Set (EuclideanSpace ℝ (Fin N))) := by sorry
+          have : ContDiff ℝ 1 (fun (x:EuclideanSpace ℝ (Fin N)) => ‖x‖) := by sorry
+
+          have : ∀ x ∈ closedBall 0 1, (inner (𝕜 := ℝ) x (h n x) - ‖x‖^2)^2 + ‖x-(h n x)‖^2 * (1-‖x‖^2) ≠ 0 := by sorry
+
+          fun_prop
+          sorry
+
+        have := not_exists_continuous_retraction_sphere (N := N) 0
+        push_neg at this
+        rcases this j j_range j_contdiff with ⟨y, ⟨y_on_sphere, y_fixed⟩⟩
+
+        have sphere_fixed : IsFixedPt j y.val := by sorry
+        contradiction
+
+
+
       -- -- have mollified : ∃ (m : ℕ → (EuclideanSpace ℝ (Fin N) → EuclideanSpace ℝ (Fin N))),
       -- --   (∀ n, ContDiffOn ℝ 1 (m n) (closedBall 0 1 : Set Rn)) ∧
       -- --   (∀ n, (iSup fun y => ‖f y - m n y‖) < 1/n) := by
@@ -357,31 +421,39 @@ theorem brouwer {K : Set (EuclideanSpace ℝ (Fin N))} {f : C(↑K, ↑K)}
       -- sorry -- Take limit of fixed points of m_constrained n to get fixed point of f
       sorry
 
-    have ok_on_all_balls (r : Real) {f : C((↑(closedBall 0 r) : Set (EuclideanSpace ℝ (Fin N))), (↑(closedBall 0 r): Set (EuclideanSpace ℝ (Fin N))))} (hr : 0 < r) : ∃ x : closedBall 0 r, IsFixedPt f x := by
+    have ok_on_all_balls (r : Real) (f : C((↑(closedBall 0 r) : Set (EuclideanSpace ℝ (Fin N))), (↑(closedBall 0 r): Set (EuclideanSpace ℝ (Fin N))))) (hr : 0 < r) : ∃ x : closedBall 0 r, IsFixedPt f x := by
       rcases f with ⟨f, hf_continuous⟩
-      -- let g := fun y => (1/r) • f (r • y)
-      -- have h_range_g : range g ⊆ (closedBall 0 1 : Set Rn) := by
-      --   intro x hx
-      --   rcases hx with ⟨y, hyg⟩
-      --   unfold closedBall; simp only [dist_zero_right, mem_setOf_eq]
-      --   unfold g at hyg
-      --   rw [← hyg, norm_smul, Real.norm_of_nonneg (by
-      --     apply le_of_lt
-      --     exact one_div_pos.mpr hr)]
-      --   apply (mul_le_mul_iff_of_pos_left hr).mp
-      --   rw [mul_one, ← mul_assoc, one_div, Field.mul_inv_cancel r (Ne.symm (ne_of_lt hr)) , one_mul]
-      --   unfold range closedBall at h_range
-      --   simp only [dist_zero_right, setOf_subset_setOf, forall_exists_index,
-      --     forall_apply_eq_imp_iff] at h_range
-      --   exact h_range (r • y)
-      -- obtain ⟨x, h_fixed⟩ := ok_on_unit_ball h_range_g (by sorry)
-      -- use r • x
-      -- unfold g IsFixedPt at h_fixed
-      -- simp only at h_fixed
-      -- apply Mathlib.Tactic.LinearCombination.smul_const_eq (s := r) at h_fixed
-      -- rw [← smul_assoc, smul_eq_mul, one_div, Field.mul_inv_cancel r (Ne.symm (ne_of_lt hr)), one_smul] at h_fixed
-      -- exact h_fixed
-      sorry
+
+      have scale1 (y : ↑(closedBall 0 1: Set (EuclideanSpace ℝ (Fin N)))) : r • y.val ∈ closedBall 0 r := by
+        unfold closedBall; simp only [dist_zero_right, mem_setOf_eq]
+        rw [norm_smul, Real.norm_of_nonneg (by
+          apply le_of_lt
+          exact hr)]
+        have := y.property
+        unfold closedBall at this; simp only [dist_zero_right, mem_setOf_eq] at this
+        exact (mul_le_iff_le_one_right hr).mpr this
+
+      have scale2 (y : ↑(closedBall 0 r: Set (EuclideanSpace ℝ (Fin N)))) : (1/r) • y.val ∈ closedBall 0 1 := by
+        unfold closedBall;
+        rw [mem_setOf_eq, dist_zero_right, norm_smul, Real.norm_of_nonneg (le_of_lt (one_div_pos.mpr hr)), one_div]
+        apply (mul_le_iff_le_one_right hr).mp
+        rw [← mul_assoc, Field.mul_inv_cancel (r) (Ne.symm (ne_of_lt hr)), one_mul]
+        have := y.property
+        unfold closedBall at this; rw [mem_setOf_eq, dist_zero_right] at this
+        exact this
+
+      let g : (closedBall 0 1 : Set (EuclideanSpace ℝ (Fin N))) → (closedBall 0 1 : Set (EuclideanSpace ℝ (Fin N))) := fun y => ⟨(1/r) • (f (⟨r • y.val, scale1 y⟩)).val, scale2 _⟩
+      have g_continuous : Continuous g := by fun_prop
+      rcases ok_on_unit_ball ⟨g, g_continuous⟩ with ⟨x, x_fixed⟩
+      use ⟨r • x.val, scale1 x⟩
+      unfold IsFixedPt at x_fixed ⊢
+      unfold g at x_fixed
+      rw [ContinuousMap.coe_mk] at x_fixed ⊢
+      rw [Subtype.mk_eq_mk] at x_fixed
+      apply Mathlib.Tactic.LinearCombination.smul_const_eq (s := r) at x_fixed
+      rw [← smul_assoc, smul_eq_mul, one_div, Field.mul_inv_cancel r (Ne.symm (ne_of_lt hr)), one_smul] at x_fixed
+      exact SetCoe.ext x_fixed
+
     have bdd := Metric.isCompact_iff_isClosed_bounded.mp hK_compact |>.2
     obtain ⟨r, r_pos, hr⟩ := Bornology.IsBounded.subset_ball_lt bdd 0 0
     let g := fun y => compactProjection hK_compact hK_convex hK_nonempty (f y)
@@ -398,3 +470,6 @@ theorem brouwer {K : Set (EuclideanSpace ℝ (Fin N))} {f : C(↑K, ↑K)}
     have : f x = x := by
       sorry
     exact this
+
+
+-- TODO: rewrite compact projection stuff using new function formulation
